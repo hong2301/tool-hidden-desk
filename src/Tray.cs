@@ -10,7 +10,7 @@ static class Program
     static Timer stateTimer;
     static ToolStripMenuItem miSwitch, miBack;
 
-    const string AppDir = @"D:\Program Files\hidden_desk";
+    static string AppDir { get { return Cfg.AppDir; } }
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string RunValue = "HiddenTray";
 

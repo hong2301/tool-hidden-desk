@@ -8,8 +8,8 @@ using System.Windows.Forms;
 // 隐藏桌面的「控制台」：应用中心式的一页快捷入口
 class ConsoleForm : Form
 {
-    const string DesktopDir = @"D:\Desktop";
-    const string SunSpaceDir = @"D:\sun_space";
+    static string DesktopDir { get { return Cfg.DesktopDir; } }
+    static string SunSpaceDir { get { return Cfg.SunSpaceDir; } }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct SHFILEINFO
@@ -87,10 +87,14 @@ class ConsoleForm : Form
         {
             Start("explorer.exe", DesktopDir);
         }));
-        row1.Controls.Add(Entry("sunspace", FolderIcon(SunSpaceDir), delegate
+        // 没配共享盘就不显示这个入口（comet 上可能没有）
+        if (SunSpaceDir.Length > 0 && Directory.Exists(SunSpaceDir))
         {
-            Start("explorer.exe", SunSpaceDir);
-        }));
+            row1.Controls.Add(Entry("sunspace", FolderIcon(SunSpaceDir), delegate
+            {
+                Start("explorer.exe", SunSpaceDir);
+            }));
+        }
         Controls.Add(row1);
 
         // 第二行：微信

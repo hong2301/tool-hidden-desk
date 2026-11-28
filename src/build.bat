@@ -16,10 +16,10 @@ if not exist "%CSC%" (
 
 if not exist "%ROOT%\dist" mkdir "%ROOT%\dist"
 
-"%CSC%" /nologo /target:winexe /out:"%ROOT%\dist\HiddenTray.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "%HERE%Tray.cs" "%HERE%Desk.cs"
+"%CSC%" /nologo /target:winexe /out:"%ROOT%\dist\HiddenTray.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "%HERE%Tray.cs" "%HERE%Desk.cs" "%HERE%Cfg.cs"
 if errorlevel 1 goto fail
 
-"%CSC%" /nologo /target:winexe /out:"%ROOT%\dist\Console.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "%HERE%Console.cs" "%HERE%Desk.cs"
+"%CSC%" /nologo /target:winexe /out:"%ROOT%\dist\Console.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "%HERE%Console.cs" "%HERE%Desk.cs" "%HERE%Cfg.cs"
 if errorlevel 1 goto fail
 
 echo [ok] built:

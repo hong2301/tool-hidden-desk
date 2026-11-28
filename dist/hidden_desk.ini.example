@@ -1,0 +1,10 @@
+# hidden_desk 配置（放到 exe 同目录，改名 hidden_desk.ini）
+# 不配也能跑，会用系统默认值
+
+# 用户桌面目录（不配 = 系统桌面）
+desktop_dir=D:\Desktop
+
+# 共享盘根（不配 = 控制台不显示 sunspace 入口）
+sun_space_dir=D:\sun_space
+
+# 注意：AppDir（程序所在目录）自动取 exe 路径，不用配
