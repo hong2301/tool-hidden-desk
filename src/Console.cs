@@ -97,16 +97,20 @@ class ConsoleForm : Form
         }
         Controls.Add(row1);
 
-        // 第二行：微信
-        var row2 = new FlowLayoutPanel();
-        row2.Location = new Point(22, 204);
-        row2.Size = new Size(716, 130);
-        row2.WrapContents = false;
-        row2.Controls.Add(Entry("微信", IconFromExe(Desk.WeixinPath), delegate
+        // 第二行：微信（找不到微信程序就不显示这个入口）
+        var weixin = Desk.WeixinPath;
+        if (weixin.Length > 0 && File.Exists(weixin))
         {
-            LaunchWechat();
-        }));
-        Controls.Add(row2);
+            var row2 = new FlowLayoutPanel();
+            row2.Location = new Point(22, 204);
+            row2.Size = new Size(716, 130);
+            row2.WrapContents = false;
+            row2.Controls.Add(Entry("微信", IconFromExe(weixin), delegate
+            {
+                LaunchWechat();
+            }));
+            Controls.Add(row2);
+        }
     }
 
     // ------------------------------------------------------------ entries

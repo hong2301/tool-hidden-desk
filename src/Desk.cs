@@ -11,9 +11,68 @@ public static class Desk
     public const uint DESKTOP_ALL = 0x000F01FF;
     public const uint GENERIC_ALL = 0x10000000;
 
-    public static readonly string WeixinPath =
-        System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                               "Tencent", "Weixin", "Weixin.exe");
+    /// <summary>
+    /// 微信主程序路径。找不到时为空串（调用方要判断）。
+    ///
+    /// 微信的安装位置因版本/装机方式而异：
+    ///   D:\Weixin\Weixin.exe                                    ← 新版默认
+    ///   %ProgramFiles%\Tencent\Weixin\Weixin.exe                ← 旧版
+    ///   %LOCALAPPDATA%\Tencent\Weixin\Weixin.exe                ← 用户安装
+    ///   C:\Program Files (x86)\Tencent\WeChat\WeChat.exe       ← 经典版
+    /// 所以先查注册表，再逐个试候选路径。也可以用 ini 的 weixin_path 显式指定。
+    /// </summary>
+    public static readonly string WeixinPath = FindWeixin();
+
+    static string FindWeixin()
+    {
+        // 0. ini 显式指定优先
+        var fromCfg = Cfg.Get("weixin_path", "");
+        if (fromCfg.Length > 0 && System.IO.File.Exists(fromCfg)) return fromCfg;
+
+        // 1. 注册表（微信安装时写的，最可靠）
+        foreach (var sub in new[] { @"Software\Tencent\Weixin", @"Software\Tencent\WeChat" })
+        {
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(sub))
+                {
+                    if (k == null) continue;
+                    var dir = k.GetValue("InstallPath") as string;
+                    if (string.IsNullOrEmpty(dir)) continue;
+                    foreach (var exe in new[] { "Weixin.exe", "WeChat.exe" })
+                    {
+                        var full = System.IO.Path.Combine(dir, exe);
+                        if (System.IO.File.Exists(full)) return full;
+                    }
+                }
+            }
+            catch { /* 注册表读不了就跳过 */ }
+        }
+
+        // 2. 常见路径
+        var bases = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        };
+        var candidates = new System.Collections.Generic.List<string>();
+        foreach (var b in bases)
+        {
+            if (string.IsNullOrEmpty(b)) continue;
+            candidates.Add(System.IO.Path.Combine(b, "Tencent", "Weixin", "Weixin.exe"));
+            candidates.Add(System.IO.Path.Combine(b, "Tencent", "WeChat", "WeChat.exe"));
+        }
+        candidates.Add(@"D:\Weixin\Weixin.exe");
+        candidates.Add(@"D:\WeChat\WeChat.exe");
+        candidates.Add(@"E:\Weixin\Weixin.exe");
+
+        foreach (var c in candidates)
+        {
+            if (System.IO.File.Exists(c)) return c;
+        }
+        return "";
+    }
 
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern IntPtr OpenDesktop(string name, uint flags, bool inherit, uint access);
