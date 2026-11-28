@@ -54,6 +54,54 @@ Windows 每个登录会话有一个 Window Station，下面可以有多个 Deskt
 
 取消：双击 `关闭开机自启.cmd`。
 
+## 部署到另一台机器
+
+```bash
+# 1. 建目录
+mkdir "C:\Program Files\hidden_desk"
+
+# 2. 拷 exe（从共享盘）
+#    ⚠️ 提权进程看不到 Z: 这种用户映射盘，必须先拷到 %TEMP% 再提权拷过去
+copy "\192.168.31.90\sun_space\library\chocolate_factory\tool\hidden_desk\dist\*" "%TEMP%"
+#    然后提权：把 %TEMP% 里的 exe 拷到目标目录
+
+# 3. 写配置（按这台机器的实际路径）
+#    hidden_desk.ini
+#      desktop_dir=C:\Users\<用户名>\Desktop
+#      sun_space_dir=Z:\library
+
+# 4. 拷两个 .cmd，按需启用开机自启
+```
+
+### 两个部署时的坑
+
+**① 提权进程看不到映射盘**
+
+`Z:` 是用户会话按需映射的网络驱动器，管理员令牌不继承。所以：
+
+```
+普通权限：copy Z:\... %TEMP%
+提权：    copy %TEMP%\... "C:\Program Files\hidden_desk\"
+```
+
+用 UNC 路径（`\192.168.31.90\sun_space\...`）也行，但要提权进程有网络凭据。
+
+**② `Copy-Item -Force` 会静默失败**
+
+目标文件正在运行（比如 `Console.exe` 在隐藏桌面里跑着）时，`Copy-Item -Force` 拷不过去但不报错（默认 `ErrorAction=Continue`），后续 `Get-FileHash` 读到旧文件，脚本照样打印 "OK"。
+
+```powershell
+# 错的
+Copy-Item $src $dst -Force
+Write-Host "OK $((Get-FileHash $dst).Hash)"     # ← 可能是旧文件的 hash
+
+# 对的
+Copy-Item $src $dst -Force -ErrorAction Stop
+if ((Get-FileHash $dst).Hash -ne (Get-FileHash $src).Hash) { throw "拷贝失败" }
+```
+
+**部署完一定核 MD5，不要只信 "OK"**。
+
 ## 注意
 
 - 微信在隐藏桌面运行时，主桌面看不到它；要看就切过去
