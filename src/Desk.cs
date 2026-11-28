@@ -30,6 +30,9 @@ public static class Desk
         if (fromCfg.Length > 0 && System.IO.File.Exists(fromCfg)) return fromCfg;
 
         // 1. 注册表（微信安装时写的，最可靠）
+        //    注意：InstallPath 可能是 D:\\Weixin 这种双反斜杠，
+        //    File.Exists / Process.Start 都能吃，不要自作聪明去 Replace——
+        //    那样会把开头的 UNC 前缀（\\server\share）弄坏。
         foreach (var sub in new[] { @"Software\Tencent\Weixin", @"Software\Tencent\WeChat" })
         {
             try
