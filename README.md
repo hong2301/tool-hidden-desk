@@ -84,7 +84,19 @@ copy "\192.168.31.90\sun_space\library\chocolate_factory\tool\hidden_desk\dist\*
 提权：    copy %TEMP%\... "C:\Program Files\hidden_desk\"
 ```
 
-用 UNC 路径（`\192.168.31.90\sun_space\...`）也行，但要提权进程有网络凭据。
+**别依赖 UNC 路径。** 提权进程里它是**概率性可用**的，不是可靠路径。实测同一台机器：
+
+```
+21:55  提权进程 Test-Path \\192.168.31.90\sun_space\...  → true，拷贝成功
+22:00  同一路径                                              → false
+       然后回退到 Z: 分支 → Cannot find drive 'Z'
+```
+
+所以固定走 `%TEMP%` 中转，两步都别省。
+
+⚠️ 如果脚本报「Cannot find drive Z」，先怀疑是 UNC 那段静默失败了 ——
+`Test-Path` 返回 false 不报错，继续走 `Z:` 分支才报的错，看起来像「盘没映射」，
+实际是「UNC 不可达」。
 
 **② `Copy-Item -Force` 会静默失败**
 
