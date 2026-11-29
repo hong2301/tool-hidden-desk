@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
@@ -97,18 +98,31 @@ class ConsoleForm : Form
         }
         Controls.Add(row1);
 
-        // 第二行：微信（找不到微信程序就不显示这个入口）
+        // 第二行：微信 / 微信控制器
         var weixin = Desk.WeixinPath;
-        if (weixin.Length > 0 && File.Exists(weixin))
+        var ctrlDir = Cfg.WechatCtrlDir;
+
+        if ((weixin.Length > 0 && File.Exists(weixin)) || IsWechatCtrlReady(ctrlDir))
         {
             var row2 = new FlowLayoutPanel();
             row2.Location = new Point(22, 204);
             row2.Size = new Size(716, 130);
             row2.WrapContents = false;
-            row2.Controls.Add(Entry("微信", IconFromExe(weixin), delegate
+
+            if (weixin.Length > 0 && File.Exists(weixin))
             {
-                LaunchWechat();
-            }));
+                row2.Controls.Add(Entry("微信", IconFromExe(weixin), delegate
+                {
+                    LaunchWechat();
+                }));
+            }
+            if (IsWechatCtrlReady(ctrlDir))
+            {
+                row2.Controls.Add(Entry("微信控制器", IconFromExe(Path.Combine(ctrlDir, "wechat_monitor.exe")), delegate
+                {
+                    LaunchWechatCtrl();
+                }));
+            }
             Controls.Add(row2);
         }
     }
@@ -185,6 +199,48 @@ class ConsoleForm : Form
         }
         catch { }
         return SystemIcons.Application.ToBitmap();
+    }
+
+    /// <summary>微信控制器的目录里两个 exe 都在，才算就绪。</summary>
+    static bool IsWechatCtrlReady(string dir)
+    {
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return false;
+        return File.Exists(Path.Combine(dir, "wechat_monitor.exe"))
+            && File.Exists(Path.Combine(dir, "wechat_reply.exe"));
+    }
+
+    static void LaunchWechatCtrl()
+    {
+        var dir = Cfg.WechatCtrlDir;
+        if (!IsWechatCtrlReady(dir))
+        {
+            MessageBox.Show("找不到微信控制器：" + dir, "控制台");
+            return;
+        }
+
+        // 已经在跑就不重复起（按进程名查）
+        if (Process.GetProcessesByName("wechat_monitor").Length > 0
+            && Process.GetProcessesByName("wechat_reply").Length > 0)
+        {
+            MessageBox.Show("微信控制器已经在跑了。", "控制台");
+            return;
+        }
+
+        var mon = Path.Combine(dir, "wechat_monitor.exe");
+        var rep = Path.Combine(dir, "wechat_reply.exe");
+
+        // 两个都在隐藏桌面里起 —— 主桌面看不到，也不抢焦点
+        if (!Desk.Launch(mon, "", dir, Desk.HiddenName))
+        {
+            MessageBox.Show("启动监听失败", "控制台");
+            return;
+        }
+        // reply 读 pending 文件，monitor 要先扫一轮；等 3 秒比较稳
+        System.Threading.Thread.Sleep(3000);
+        if (!Desk.Launch(rep, "", dir, Desk.HiddenName))
+        {
+            MessageBox.Show("启动回复失败", "控制台");
+        }
     }
 
     static void LaunchWechat()

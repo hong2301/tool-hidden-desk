@@ -69,6 +69,16 @@ static class Cfg
         }
     }
 
+    /// <summary>微信控制器所在目录（没有配置或目录里没 exe，控制台就不显示那个入口）。</summary>
+    public static string WechatCtrlDir
+    {
+        get
+        {
+            var d = Get("wechat_ctrl_dir", "");
+            return d.Length > 0 ? Expand(d) : "";
+        }
+    }
+
     /// <summary>共享盘根（没有配置就留空，控制台不显示那个入口）。</summary>
     public static string SunSpaceDir
     {
