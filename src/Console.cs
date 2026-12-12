@@ -516,15 +516,48 @@ class ConsoleForm : Form
                 if (!it.AutoStart) continue;
                 if (it.IsBuiltin)
                 {
-                    if (it.Builtin == "weixin") LaunchWechat(true);
-                    else if (it.Builtin == "wechatctrl") LaunchWechatCtrl(true);
-                    // explorer / desktop / sunspace 跟随启动没有意义，忽略
+                    switch (it.Builtin)
+                    {
+                        case "weixin":
+                            LaunchWechat(true);
+                            break;
+                        case "wechatctrl":
+                            LaunchWechatCtrl(true);
+                            break;
+                        case "explorer":
+                            // 隐藏桌面的 explorer 能撑起任务栏和桌面（主桌面那个不受影响）
+                            // 已经有一个（Shell_TrayWnd 在）就别再开第二个
+                            if (Desk.FindWindowOn(Desk.HiddenName, "", "Shell_TrayWnd") == IntPtr.Zero)
+                                LaunchOnHiddenDesktop("explorer.exe", "");
+                            break;
+                        case "desktop":
+                            if (Directory.Exists(DesktopDir)) LaunchOnHiddenDesktop("explorer.exe", DesktopDir);
+                            break;
+                        case "sunspace":
+                            if (SunSpaceDir.Length > 0 && Directory.Exists(SunSpaceDir))
+                                LaunchOnHiddenDesktop("explorer.exe", SunSpaceDir);
+                            break;
+                    }
                 }
                 else
                 {
                     StartPin(it, true);
                 }
             }
+        }
+        catch { }
+    }
+
+    /// <summary>在隐藏桌面里显式起动（不依赖当前进程在哪个桌面）。</summary>
+    static void LaunchOnHiddenDesktop(string exe, string args)
+    {
+        try
+        {
+            string path = exe;
+            if (!Path.IsPathRooted(path))
+                path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), exe);
+            string dir = Path.GetDirectoryName(path);
+            Desk.Launch(path, args ?? "", dir, Desk.HiddenName);
         }
         catch { }
     }
