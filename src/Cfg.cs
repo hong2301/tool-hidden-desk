@@ -16,11 +16,15 @@ using System.Text;
 /// </summary>
 static class Cfg
 {
-    static readonly Dictionary<string, string> Map = Load();
-
     /// <summary>exe 所在目录（部署目录），天生的绝对正确，不用配。</summary>
+    /// <remarks>
+    /// 必须声明在 Map 之前：静态字段按声明顺序初始化，Map = Load() 里要用 AppDir，
+    /// 放到后面会拿到 null → Path.Combine 抛异常 → 被 catch 吃掉 → ini 永远读不到。
+    /// </remarks>
     public static readonly string AppDir =
         AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+
+    static readonly Dictionary<string, string> Map = Load();
 
     static string IniPath
     {
