@@ -3,27 +3,31 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 
-// 隐藏桌面托盘工具：切换桌面 / 在隐藏桌面启动程序 / 开机自启
+// 隐藏桌面启动器（HiddenTray.exe）—— 常驻主桌面
+//   - 建/切隐藏桌面
+//   - 在隐藏桌面里拉起 桌面控制台（Console.exe）
+//   - 微信等应用由控制台的「跟随启动」配置决定，启动器本身不再自启微信
 static class Program
 {
+    const string ConsoleTitle = "桌面控制台";
+
     static NotifyIcon tray;
     static Timer stateTimer;
     static ToolStripMenuItem miSwitch, miBack;
 
     static string AppDir { get { return Cfg.AppDir; } }
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    const string RunValue = "HiddenTray";
+    const string RunValue = "HiddenDesk";
 
     [STAThread]
     static void Main(string[] args)
     {
-        bool autostart = Array.IndexOf(args, "--autostart") >= 0;
-
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
+        FixAutostart();
         BuildTray();
-        if (autostart) AutoStartSecondDesktop();
+        PrepareHiddenDesk();
 
         stateTimer = new Timer();
         stateTimer.Interval = 2000;
@@ -38,8 +42,8 @@ static class Program
     static void BuildTray()
     {
         tray = new NotifyIcon();
-        tray.Icon = LoadTrayIcon();
-        tray.Text = "隐藏桌面";
+        tray.Icon = LoadAppIcon();
+        tray.Text = "隐藏桌面启动器";
         tray.Visible = true;
         tray.DoubleClick += delegate { EnsureConsole(); Desk.SwitchToHidden(); };
 
@@ -66,30 +70,26 @@ static class Program
         tray.ContextMenuStrip = menu;
     }
 
-    // 确保隐藏桌面里的控制台在运行（不存在才启动，避免重复开）
-    static void EnsureConsole()
+    /// <summary>托盘用 exe 里嵌的图标（build.bat 的 /win32icon）。</summary>
+    static Icon LoadAppIcon()
     {
-        string exe = Path.Combine(AppDir, "Console.exe");
-        if (!File.Exists(exe)) return;
-        if (Desk.FindWindowOn(Desk.HiddenName, "控制台", "") != IntPtr.Zero) return;
-        Desk.LaunchOnHidden(exe, "", Path.GetDirectoryName(exe));
-        System.Threading.Thread.Sleep(300);
+        try
+        {
+            var ico = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            if (ico != null)
+            {
+                int s = SystemInformation.SmallIconSize.Width;
+                return new Icon(ico, new Size(s, s));
+            }
+        }
+        catch { }
+        return SystemIcons.Application;
     }
 
-    static Icon LoadTrayIcon()
+    // 确保隐藏桌面里的桌面控制台在运行（不存在才启动，避免重复开）
+    static void EnsureConsole()
     {
-        // 自绘：两个方块 = 两个桌面
-        var bmp = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            g.Clear(Color.Transparent);
-            using (var b1 = new SolidBrush(Color.FromArgb(235, 240, 246)))
-                g.FillRectangle(b1, 5, 6, 10, 20);
-            using (var b2 = new SolidBrush(Color.FromArgb(90, 150, 220)))
-                g.FillRectangle(b2, 18, 12, 9, 14);
-        }
-        return Icon.FromHandle(bmp.GetHicon());
+        PrepareHiddenDesk();
     }
 
     static void RefreshState()
@@ -99,7 +99,7 @@ static class Program
         string cur = Desk.CurrentDesktop();
         string state = cur == Desk.HiddenName ? "当前在隐藏桌面" : "当前在主桌面";
 
-        tray.Text = "隐藏桌面 · " + state
+        tray.Text = "隐藏桌面启动器 · " + state
                     + (wechatOnHidden ? " · 微信在隐藏桌面" : "");
 
         miSwitch.Enabled = cur != Desk.HiddenName;
@@ -107,24 +107,13 @@ static class Program
     }
 
     // ---------------------------------------------------------------- autostart
-    static bool IsAutostartEnabled()
-    {
-        using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey))
-        {
-            if (k == null) return false;
-            object v = k.GetValue(RunValue);
-            return v != null && v.ToString().Length > 0;
-        }
-    }
-
     static void SetAutostart(bool on)
     {
         using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey))
         {
             if (on)
             {
-                string exe = Path.Combine(AppDir, "HiddenTray.exe");
-                if (!File.Exists(exe)) exe = Application.ExecutablePath;
+                string exe = Application.ExecutablePath;
                 k.SetValue(RunValue, "\"" + exe + "\" --autostart");
             }
             else
@@ -134,21 +123,37 @@ static class Program
         }
     }
 
-    // 开机自启：建桌面 -> 起微信 -> 起桌面启动器
-    static void AutoStartSecondDesktop()
+    /// <summary>开机自启项指向的 exe 换名字 / 换目录之后（升级、搬家），自动修成当前 exe。</summary>
+    static void FixAutostart()
+    {
+        try
+        {
+            using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey, true))
+            {
+                if (k == null) return;
+                // 老版本（单 exe 时代）残留的项
+                k.DeleteValue("HiddenTray", false);
+                object v = k.GetValue(RunValue);
+                if (v == null) return;
+                string want = "\"" + Application.ExecutablePath + "\" --autostart";
+                if (!string.Equals(v.ToString(), want, StringComparison.OrdinalIgnoreCase)) SetAutostart(true);
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>启动时：建隐藏桌面 → 在里面拉起桌面控制台。微信等由控制台的「跟随启动」决定。</summary>
+    static void PrepareHiddenDesk()
     {
         try
         {
             if (Desk.OpenOrCreateHidden() == IntPtr.Zero) return;
-            if (!Desk.WeChatOnHidden() && !Desk.WeChatRunningAnywhere() && File.Exists(Desk.WeixinPath))
-            {
-                Desk.LaunchOnHidden(Desk.WeixinPath, "", Path.GetDirectoryName(Desk.WeixinPath));
-            }
+            if (Desk.FindWindowOn(Desk.HiddenName, ConsoleTitle, "") != IntPtr.Zero) return;
+
             string exe = Path.Combine(AppDir, "Console.exe");
-            if (File.Exists(exe) && Desk.FindWindowOn(Desk.HiddenName, "控制台", "") == IntPtr.Zero)
-            {
-                Desk.LaunchOnHidden(exe, "", Path.GetDirectoryName(exe));
-            }
+            if (!File.Exists(exe)) return;
+            Desk.LaunchOnHidden(exe, "", AppDir);
+            System.Threading.Thread.Sleep(300);
         }
         catch { }
     }
