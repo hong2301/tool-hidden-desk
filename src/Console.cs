@@ -15,8 +15,6 @@ using System.Windows.Forms;
 class ConsoleForm : Form
 {
     static readonly string AppTitle = "桌面控制台";
-    static string DesktopDir { get { return Cfg.DesktopDir; } }
-    static string SunSpaceDir { get { return Cfg.SunSpaceDir; } }
 
     FlowLayoutPanel grid;
     Timer followTimer;
@@ -173,6 +171,10 @@ class ConsoleForm : Form
         grid.ResumeLayout();
     }
 
+    // 内置入口只剩两个：
+    //   @explorer  文件资源管理器（配 auto 就是给隐藏桌面撑任务栏）
+    //   @weixin    微信（已在隐藏桌面跑就激活窗口，不重复开）
+    // 其它入口（文件夹、控制器之类）一律用「+」自己加，不需要配置文件。
     Button BuiltinButton(string key)
     {
         switch (key)
@@ -182,31 +184,11 @@ class ConsoleForm : Form
                 {
                     Start("explorer.exe", null);
                 });
-            case "desktop":
-                return Entry("desktop", PathIcon(DesktopDir), delegate
-                {
-                    Start("explorer.exe", DesktopDir);
-                });
-            case "sunspace":
-                // 没配共享盘就不显示（comet 上可能没有）
-                if (SunSpaceDir.Length == 0 || !Directory.Exists(SunSpaceDir)) return null;
-                return Entry("sunspace", PathIcon(SunSpaceDir), delegate
-                {
-                    Start("explorer.exe", SunSpaceDir);
-                });
             case "weixin":
-                // 微信用「跟随启动」开关，不再无条件自启
                 if (!File.Exists(Desk.WeixinPath)) return null;
                 return Entry("微信", IconFromExe(Desk.WeixinPath), delegate
                 {
                     LaunchWechat(false);
-                });
-            case "wechatctrl":
-                var dir = Cfg.WechatCtrlDir;
-                if (!IsWechatCtrlReady(dir)) return null;
-                return Entry("微信控制器", IconFromExe(Path.Combine(dir, "wechat_monitor.exe")), delegate
-                {
-                    LaunchWechatCtrl(false);
                 });
         }
         return null;
@@ -217,10 +199,7 @@ class ConsoleForm : Form
         switch (key)
         {
             case "explorer": return "文件资源管理器";
-            case "desktop": return "desktop";
-            case "sunspace": return "sunspace";
             case "weixin": return "微信";
-            case "wechatctrl": return "微信控制器";
         }
         return key;
     }
@@ -477,7 +456,7 @@ class ConsoleForm : Form
     {
         try
         {
-            if (!File.Exists(pin.Target))
+            if (!File.Exists(pin.Target) && !Directory.Exists(pin.Target))
             {
                 if (!quiet) MessageBox.Show("找不到目标：\n" + pin.Target, AppTitle);
                 return;
@@ -521,21 +500,11 @@ class ConsoleForm : Form
                         case "weixin":
                             LaunchWechat(true);
                             break;
-                        case "wechatctrl":
-                            LaunchWechatCtrl(true);
-                            break;
                         case "explorer":
                             // 隐藏桌面的 explorer 能撑起任务栏和桌面（主桌面那个不受影响）
                             // 已经有一个（Shell_TrayWnd 在）就别再开第二个
                             if (Desk.FindWindowOn(Desk.HiddenName, "", "Shell_TrayWnd") == IntPtr.Zero)
                                 LaunchOnHiddenDesktop("explorer.exe", "");
-                            break;
-                        case "desktop":
-                            if (Directory.Exists(DesktopDir)) LaunchOnHiddenDesktop("explorer.exe", DesktopDir);
-                            break;
-                        case "sunspace":
-                            if (SunSpaceDir.Length > 0 && Directory.Exists(SunSpaceDir))
-                                LaunchOnHiddenDesktop("explorer.exe", SunSpaceDir);
                             break;
                     }
                 }
@@ -626,48 +595,6 @@ class ConsoleForm : Form
 
     // ------------------------------------------------------------ wechat
 
-    /// <summary>微信控制器的目录里两个 exe 都在，才算就绪。</summary>
-    static bool IsWechatCtrlReady(string dir)
-    {
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return false;
-        return File.Exists(Path.Combine(dir, "wechat_monitor.exe"))
-            && File.Exists(Path.Combine(dir, "wechat_reply.exe"));
-    }
-
-    static async void LaunchWechatCtrl(bool quiet)
-    {
-        var dir = Cfg.WechatCtrlDir;
-        if (!IsWechatCtrlReady(dir))
-        {
-            if (!quiet) MessageBox.Show("找不到微信控制器：" + dir, AppTitle);
-            return;
-        }
-
-        // 已经在跑就不重复起（按进程名查）
-        if (Process.GetProcessesByName("wechat_monitor").Length > 0
-            && Process.GetProcessesByName("wechat_reply").Length > 0)
-        {
-            if (!quiet) MessageBox.Show("微信控制器已经在跑了。", AppTitle);
-            return;
-        }
-
-        var mon = Path.Combine(dir, "wechat_monitor.exe");
-        var rep = Path.Combine(dir, "wechat_reply.exe");
-
-        // 两个都在隐藏桌面里起 —— 主桌面看不到，也不抢焦点
-        if (!Desk.Launch(mon, "", dir, Desk.HiddenName))
-        {
-            if (!quiet) MessageBox.Show("启动监听失败", AppTitle);
-            return;
-        }
-        // reply 读 pending 文件，monitor 要先扫一轮；等 3 秒比较稳（不卡界面）
-        await System.Threading.Tasks.Task.Delay(3000);
-        if (!Desk.Launch(rep, "", dir, Desk.HiddenName))
-        {
-            if (!quiet) MessageBox.Show("启动回复失败", AppTitle);
-        }
-    }
-
     static void LaunchWechat(bool quiet)
     {
         IntPtr h = Desk.FindWindowOn(Desk.HiddenName, "微信", "Qt");
@@ -714,18 +641,17 @@ class EntryItem
 
 /// <summary>
 /// 控制台入口 + 顺序，存在 exe 同目录的 console_entries.txt：
-///   @explorer                  ← 内置入口（文件资源管理器）
-///   @desktop                   ← 内置入口（桌面文件夹）
-///   @sunspace                  ← 内置入口（共享盘）
-///   @weixin auto               ← 内置入口 + 跟随启动（行尾 auto）
-///   @wechatctrl
-///   记事本|C:\Windows\notepad.exe            ← 自定义快捷方式
+///   @explorer auto             ← 内置：文件资源管理器 + 跟随启动（撑起隐藏桌面任务栏）
+///   @weixin                    ← 内置：微信（已在隐藏桌面跑就激活窗口）
+///   记事本|C:\Windows\notepad.exe           ← 自定义快捷方式
+///   sunspace|D:\sun_space                    ← 自定义文件夹
 ///   微信|D:\Weixin\Weixin.exe|auto          ← 自定义 + 跟随启动
-/// 文件不存在时控制台是空的（只有「+」）。
+/// 文件不存在时控制台是空的（只有「+」）。内置入口只有 explorer / weixin 两个，
+/// 其它一律用「+」加，不需要任何配置文件。
 /// </summary>
 static class Pins
 {
-    static readonly string[] Builtins = { "explorer", "desktop", "sunspace", "weixin", "wechatctrl" };
+    static readonly string[] Builtins = { "explorer", "weixin" };
 
     static string FilePath { get { return Path.Combine(Cfg.AppDir, "console_entries.txt"); } }
 

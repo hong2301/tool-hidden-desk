@@ -4,7 +4,7 @@
 #   1. 把 dist 里的 exe/cmd 拷到本机（先在普通权限下拷到 %TEMP%，再提权拷进 Program Files）
 #   2. 杀掉旧的 HiddenTray.exe / Console.exe
 #   3. MD5 校验每个文件（不信 "OK"）
-#   4. 写 hidden_desk.ini / console_entries.txt（已存在且没加 -Overwrite 就保留）
+#   4. 写 console_entries.txt（已存在且没加 -Overwrite 就保留）
 #   5. 设开机自启注册表，删老版本的 HiddenTray 项
 #   6. 用普通权限（explorer）启动 HiddenTray.exe
 #
@@ -17,9 +17,7 @@
 param(
     [string]$Stage = '',
     [string]$TargetDir = 'C:\Program Files\hidden_desk',
-    [string]$DesktopDir = '',
     [string]$SunSpaceDir = '',
-    [string]$WeChatCtrlDir = '',
     [switch]$Overwrite,
     [switch]$Elevated,
     [switch]$NoElevate,
@@ -50,7 +48,7 @@ if (-not $Stage) {
     $Stage = Join-Path $env:TEMP ('hidden_desk_stage_' + (Get-Date -Format 'HHmmss'))
     New-Item -ItemType Directory -Path $Stage -Force | Out-Null
     foreach ($n in 'HiddenTray.exe','Console.exe','启用开机自启.cmd','关闭开机自启.cmd',
-                   'hidden_desk.ini.example','console_entries.txt.example') {
+                   'console_entries.txt.example') {
         Copy-Item -Path (Join-Path $SrcDist $n) -Destination $Stage -Force -ErrorAction Stop
     }
     Write-Host "[ok] 已从共享盘拷到 $Stage"
@@ -69,9 +67,7 @@ if ((-not (Test-Admin)) -and (-not $NoElevate)) {
     if (-not $samePath) { Copy-Item -Path $PSCommandPath -Destination $ps -Force }
     $argList = @('-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$ps`"",
                  '-Elevated','-Stage',"`"$Stage`"",'-TargetDir',"`"$TargetDir`"")
-    if ($DesktopDir)    { $argList += @('-DesktopDir',  "`"$DesktopDir`"") }
-    if ($SunSpaceDir)   { $argList += @('-SunSpaceDir', "`"$SunSpaceDir`"") }
-    if ($WeChatCtrlDir) { $argList += @('-WeChatCtrlDir', "`"$WeChatCtrlDir`"") }
+    if ($SunSpaceDir) { $argList += @('-SunSpaceDir', "`"$SunSpaceDir`"") }
     if ($Overwrite)     { $argList += '-Overwrite' }
     Write-Host "[i] 需要管理员权限，正在提权（会弹 UAC）..."
     Start-Process powershell -Verb RunAs -ArgumentList $argList
@@ -102,25 +98,15 @@ foreach ($n in $files) {
 }
 
 # ---------- 配置 ----------
-$ini = Join-Path $TargetDir 'hidden_desk.ini'
-if ((Test-Path $ini) -and (-not $Overwrite)) {
-    Write-Host "[i] 保留已有 hidden_desk.ini"
-} else {
-    if (-not $DesktopDir) { $DesktopDir = [Environment]::GetFolderPath('Desktop') }
-    $lines = @('# hidden_desk 配置', "desktop_dir=$DesktopDir")
-    if ($SunSpaceDir)   { $lines += "sun_space_dir=$SunSpaceDir" }
-    if ($WeChatCtrlDir) { $lines += "wechat_ctrl_dir=$WeChatCtrlDir" }
-    [IO.File]::WriteAllLines($ini, $lines, (New-Object Text.UTF8Encoding($false)))
-    Write-Host "[ok] 写入 hidden_desk.ini"
-}
-
 $entries = Join-Path $TargetDir 'console_entries.txt'
 if ((Test-Path $entries) -and (-not $Overwrite)) {
     Write-Host "[i] 保留已有 console_entries.txt"
 } else {
-    $lines = @('# 桌面控制台入口：@开头是内置入口，其它是 名称|路径', '# 行尾加 auto = 跟随启动器一起启动', '@explorer')
-    if ($SunSpaceDir) { $lines += '@sunspace' }
-    $lines += '@desktop'
+    $desktop = [Environment]::GetFolderPath('Desktop')
+    $lines = @('# 桌面控制台入口：@explorer / @weixin 是内置，其它是 名称|路径',
+               '# 行尾加 auto = 跟随启动器一起启动', '@explorer auto')
+    if ($SunSpaceDir) { $lines += "sunspace|$SunSpaceDir" }
+    $lines += "desktop|$desktop"
     [IO.File]::WriteAllLines($entries, $lines, (New-Object Text.UTF8Encoding($false)))
     Write-Host "[ok] 写入 console_entries.txt"
 }

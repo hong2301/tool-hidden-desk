@@ -20,14 +20,13 @@ D:\sun_space\library\chocolate_factory\tool\hidden_desk\    ← 源码（本仓�
 │   ├── hidden_desk.ico # 启动器图标（两个错位叠放的桌面）
 │   ├── console.ico     # 桌面控制台图标（2x2 应用格子）
 │   ├── Desk.cs         # 公共：创建/查找/切换桌面，在指定桌面启动进程
-│   ├── Cfg.cs          # 读 exe 同目录的 hidden_desk.ini
+│   ├── Cfg.cs          # ini 读取（只用来覆盖微信路径，可选）
 │   ├── Tray.cs         # 隐藏桌面启动器（HiddenTray.exe）
 │   ├── Console.cs      # 桌面控制台（Console.exe）
 │   └── build.bat       # 双击重新编译（csc，无需额外依赖）→ dist\
 └── dist/               # 编译产物
     ├── HiddenTray.exe
     ├── Console.exe
-    ├── hidden_desk.ini.example
     ├── console_entries.txt.example
     ├── 启用开机自启.cmd
     └── 关闭开机自启.cmd
@@ -45,8 +44,7 @@ D:\sun_space\library\chocolate_factory\tool\hidden_desk\    ← 源码（本仓�
 ```
 HiddenTray.exe
 Console.exe
-hidden_desk.ini          # 本机路径配置（见下）
-console_entries.txt      # 桌面控制台的入口清单
+console_entries.txt      # 桌面控制台的入口清单（唯一需要配的文件）
 启用开机自启.cmd
 关闭开机自启.cmd
 ```
@@ -82,15 +80,14 @@ console_entries.txt      # 桌面控制台的入口清单
 放在 exe 同目录，一行一个，`#` 开头是注释：
 
 ```
-# @ 开头的是内置入口
-@explorer        ← 文件资源管理器
-@desktop         ← 桌面文件夹
-@sunspace        ← 共享盘（D:\sun_space）
+# 内置入口只有两个
+@explorer        ← 文件资源管理器（加 auto 就是给隐藏桌面撑任务栏）
 @weixin          ← 微信（专用启动逻辑：已在跑就激活窗口）
-@wechatctrl      ← 微信控制器（monitor + reply 两个进程）
 
-# 其它行是自定义：名称|目标路径
+# 其它行都是自定义：名称|路径（文件或文件夹都行）
 记事本|C:\Windows\notepad.exe
+sunspace|D:\sun_space
+desktop|D:\Desktop
 
 # 行尾加 auto = 跟随启动器一起启动
 @weixin auto
@@ -99,24 +96,7 @@ console_entries.txt      # 桌面控制台的入口清单
 
 - 文件**不存在 = 控制台全空**（只有「+」）
 - 在控制台里的任何操作（拖动、添加、删除、切换跟随启动）都会把整个清单写回这个文件
-
-### 配置 hidden_desk.ini
-
-不配也能跑，用系统默认值：
-
-```ini
-# 用户桌面目录（不配 = 系统桌面）
-desktop_dir=D:\Desktop
-
-# 共享盘根（不配 = 不显示 sunspace 入口）
-sun_space_dir=D:\sun_space
-
-# 微信控制器目录（不配或里面没有 exe = 不显示那个入口）
-wechat_ctrl_dir=D:\Program Files\微信控制器
-
-# 微信路径（不配 = 自动从注册表 / 常见路径找）
-# weixin_path=D:\Weixin\Weixin.exe
-```
+- **不需要任何路径配置文件**：文件夹入口也用「+」加（选文件夹不行就手写一行 `名称|路径`）
 
 ## 开机自启
 
@@ -158,14 +138,10 @@ mkdir "C:\Program Files\hidden_desk"      # comet 是 C 盘，sun 是 D 盘
 copy "\192.168.31.90\sun_space\library\chocolate_factory\tool\hidden_desk\dist\*" "%TEMP%"
 #    然后提权：把 %TEMP% 里的文件拷到目标目录
 
-# 3. 写配置（按这台机器的实际路径）
-#    hidden_desk.ini
-#      desktop_dir=C:\Users\<用户名>\Desktop
-#      sun_space_dir=Z:\library
-#    console_entries.txt（按需预置，例如：）
-#      @explorer
-#      @sunspace
-#      @desktop
+# 3. 写入口清单 console_entries.txt（按这台机器的实际路径，也可部署后进控制台用「+」加）
+#      @explorer auto
+#      sunspace|Z:\library
+#      desktop|C:\Users\<用户名>\Desktop
 
 # 4. 拷两个 .cmd，按需启用开机自启
 ```

@@ -9,10 +9,9 @@ using System.Text;
 /// 为什么用 ini 而不是 json：编译只用 csc，没有第三方库；
 /// ini 一行一个键值，手改也方便，不需要引 System.Web.Extensions。
 ///
-/// 格式：
+/// 目前只有一个键有用：
 ///   # 注释
-///   desktop_dir=D:\Desktop
-///   sun_space_dir=D:\sun_space
+///   weixin_path=D:\Weixin\Weixin.exe    ← 手动指定微信路径（不配就自动找）
 /// </summary>
 static class Cfg
 {
@@ -60,37 +59,6 @@ static class Cfg
         string v;
         if (Map.TryGetValue(key, out v) && !string.IsNullOrEmpty(v)) return v;
         return fallback;
-    }
-
-    /// <summary>用户桌面（支持 ~ 和环境变量）。</summary>
-    public static string DesktopDir
-    {
-        get
-        {
-            var d = Get("desktop_dir", "");
-            if (d.Length > 0) return Expand(d);
-            return Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        }
-    }
-
-    /// <summary>微信控制器所在目录（没有配置或目录里没 exe，控制台就不显示那个入口）。</summary>
-    public static string WechatCtrlDir
-    {
-        get
-        {
-            var d = Get("wechat_ctrl_dir", "");
-            return d.Length > 0 ? Expand(d) : "";
-        }
-    }
-
-    /// <summary>共享盘根（没有配置就留空，控制台不显示那个入口）。</summary>
-    public static string SunSpaceDir
-    {
-        get
-        {
-            var d = Get("sun_space_dir", "");
-            return d.Length > 0 ? Expand(d) : "";
-        }
     }
 
     static string Expand(string s)
