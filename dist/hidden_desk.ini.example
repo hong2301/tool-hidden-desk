@@ -7,4 +7,10 @@ desktop_dir=D:\Desktop
 # 共享盘根（不配 = 控制台不显示 sunspace 入口）
 sun_space_dir=D:\sun_space
 
+# 微信控制器目录（不配或目录里没 exe = 不显示微信控制器入口）
+wechat_ctrl_dir=D:\Program Files\微信控制器
+
+# 微信主程序路径（不配 = 自动从注册表 / 常见路径找）
+# weixin_path=D:\Weixin\Weixin.exe
+
 # 注意：AppDir（程序所在目录）自动取 exe 路径，不用配

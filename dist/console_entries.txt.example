@@ -1,0 +1,7 @@
+# 桌面控制台的入口清单（放到 exe 同目录，改名 console_entries.txt）
+# @ 开头的是内置入口：@explorer / @desktop / @sunspace / @weixin / @wechatctrl
+# 其它行是自定义快捷方式：名称|目标路径
+# 行尾加 auto = 跟随控制器一起启动（也可以在控制台里右键切换）
+@explorer
+@sunspace
+@desktop

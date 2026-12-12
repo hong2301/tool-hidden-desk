@@ -3,3 +3,7 @@ __pycache__/
 *.user
 obj/
 bin/
+
+# pi 会话元数据（每个 agent 自己的运行时状态，不提交）
+.pi/
+.agents/
