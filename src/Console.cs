@@ -104,6 +104,7 @@ class ConsoleForm : Form
         grid.DragEnter += GridDragEnter;
         grid.DragOver += GridDragOver;
         grid.DragDrop += GridDragDrop;
+        grid.DragLeave += delegate { SaveOrder(); };
         Controls.Add(grid);
 
         RebuildGrid();
@@ -321,19 +322,27 @@ class ConsoleForm : Form
 
         Point p = grid.PointToClient(new Point(e.X, e.Y));
 
-        // 指针落在哪个入口上（「+」的 Tag 为 null，当作「放到最后」）
+        // 找离指针最近的格子（按钮之间的缝隙也能命中，避免抖动）
         Control over = null;
+        int best = int.MaxValue;
         for (int i = 0; i < count; i++)
         {
             Control c = grid.Controls[i];
             if (c == b) continue;
-            if (c.Bounds.Contains(p)) { over = c; break; }
+            Rectangle r = c.Bounds;
+            int dx = p.X < r.Left ? r.Left - p.X : (p.X > r.Right ? p.X - r.Right : 0);
+            int dy = p.Y < r.Top ? r.Top - p.Y : (p.Y > r.Bottom ? p.Y - r.Bottom : 0);
+            int d = dx + dy;
+            if (d < best) { best = d; over = c; }
         }
 
+        // 离所有格子都远（拖在空白处）→ 不重排，免得乱甩
+        if (over == null || best > 48) return;
+
         int target;
-        if (over == null || over.Tag == null)
+        if (over.Tag == null)
         {
-            target = count - 1;                     // 末尾 = 「+」前面
+            target = count - 2;                 // 落在「+」上 = 排到最后（「+」之前）
         }
         else
         {
@@ -342,15 +351,24 @@ class ConsoleForm : Form
             int k = rest.IndexOf(over);
             bool after = p.X > over.Left + over.Width / 2;
             target = after ? k + 1 : k;
-            if (target > count - 1) target = count - 1;
         }
-
-        if (target >= 0 && target != j) grid.Controls.SetChildIndex(b, target);
+        if (target > count - 1) target = count - 1;
+        if (target < 0) target = 0;
+        if (target != j) grid.Controls.SetChildIndex(b, target);
     }
 
     void GridDragDrop(object s, DragEventArgs e)
     {
         e.Effect = DragDropEffects.Move;
+        // 「+」永远是最后一格
+        for (int i = 0; i < grid.Controls.Count - 1; i++)
+        {
+            if (grid.Controls[i].Tag == null)
+            {
+                grid.Controls.SetChildIndex(grid.Controls[i], grid.Controls.Count - 1);
+                break;
+            }
+        }
         SaveOrder();
     }
 
@@ -383,6 +401,7 @@ class ConsoleForm : Form
             name = name.Trim();
             if (name.Length == 0) name = def;
 
+            SaveOrder();                       // 先把当前拖动后的顺序落盘
             Pins.Add(new EntryItem { Name = name, Target = target });
             RebuildGrid();
         }
